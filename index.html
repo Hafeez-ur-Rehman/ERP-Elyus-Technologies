@@ -374,23 +374,29 @@ let db=seed();COLS.forEach(c=>db[c]=db[c]||[]);
   const save=()=>{const snapshot=copyData(db);saveQueue=saveQueue.then(async()=>{syncLabel('Saving to JSON file…');try{const r=await api('save',{data:snapshot,rev:serverRev});serverRev=r.rev;syncConflict=false;syncLabel('Saved to JSON file')}catch(e){if(e.status===409){syncConflict=true;try{const r=await api('status');conflictData=r.data;conflictRev=r.rev}catch(z){}}syncLabel('Could not save to JSON file');console.error(e);toast('Could not save to JSON file. Check the connection.')}});return saveQueue};
 /* ---------- sign in ---------- */
 let sid='';
+let authMode='login';
 const cu=()=>db.users.find(u=>u.id===sid),isAdmin=()=>cu()?.role==='admin',who=()=>cu()?.name||'';
 const isOwner=()=>cu()?.scope==='global';
 async function hp(pw,salt,rounds=100000){const k=await crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveBits']);const b=await crypto.subtle.deriveBits({name:'PBKDF2',salt:new TextEncoder().encode(salt),iterations:rounds,hash:'SHA-256'},k,256);return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}
+function setAuthMode(mode){authMode=mode;serverError='';render()}
 function loginView(){
  if(!booted)return `<div class="login panel"><p class="sub" style="margin:0">${t('Connecting to JSON file…')}</p></div>`;
  const first=!hasUsers;
- return `<div class="login panel"><h1>${t(first?'Create the admin account':'Sign in')}</h1><p class="sub">${t(first?'This first account can add the rest of your staff.':'Enter your user ID and password.')}</p>
-  <form onsubmit="${first?'setupAdmin':'doLogin'}(event)">${first?`<div><label>Your name</label><input name="name" required></div><br><div><label>First branch name</label><input name="branch" required></div><br>`:''}
+ const creating=!first&&authMode==='create',action=first?'setupAdmin':creating?'createAccount':'doLogin';
+ const title=first?'Create the admin account':creating?'Create your account':'Sign in';
+ const description=first?'This first account can add the rest of your staff.':creating?"Your account will access the default branch's ERP data.":'Enter your user ID and password.';
+ return `<div class="login panel"><h1>${t(title)}</h1><p class="sub">${t(description)}</p>
+  <form onsubmit="${action}(event)">${first||creating?`<div><label>Your name</label><input name="name" autocomplete="name" required></div><br>`:''}${first?`<div><label>First branch name</label><input name="branch" required></div><br>`:''}
  <div><label>User ID</label><input name="uname" autocomplete="username" autocapitalize="none" required></div><br>
- <div><label>Password</label><input name="pw" type="password" autocomplete="${first?'new-password':'current-password'}" minlength="${first?8:1}" required></div><br>
- <button style="width:100%">${t(first?'Create account':'Sign in')}</button></form>${serverError?`<div class="security-note" role="alert" style="color:var(--bad)">${esc(serverError)}</div>`:''}<div class="softora-login"><b>ELYUS TECHNOLOGIES</b><br>Powering Ideas, Building Digital Futures<br>Authorized users only</div></div>`}
+ <div><label>Password</label><input name="pw" type="password" autocomplete="${first||creating?'new-password':'current-password'}" minlength="${first||creating?8:1}" required></div><br>
+ <button style="width:100%">${t(first||creating?'Create account':'Sign in')}</button></form>${!first?`<p><button type="button" class="g s" onclick="setAuthMode('${creating?'login':'create'}')">${t(creating?'Already have an account? Sign in':'Create a personal account')}</button></p>`:''}${serverError?`<div class="security-note" role="alert" style="color:var(--bad)">${esc(serverError)}</div>`:''}<div class="softora-login"><b>ELYUS TECHNOLOGIES</b><br>Powering Ideas, Building Digital Futures<br>Authorized users only</div></div>`}
 function setSid(u){sid=u.id;try{sessionStorage.setItem('erpMe',sid)}catch(e){}view='home';render()}
 let loginFailures=0,loginBlockedUntil=0;
  async function doLogin(e){e.preventDefault();if(Date.now()<loginBlockedUntil){toast('Too many attempts. Wait one minute.');return}const f=Object.fromEntries(new FormData(e.target));try{const r=await api('login',{uname:f.uname,pw:f.pw});sid=r.userId;branchId=r.branchId;branchName=r.branchName;branches=r.branches||[];serverRev=r.rev;db=r.data;hasUsers=true;loginFailures=0;loginBlockedUntil=0;view='home';render()}catch(x){loginFailures++;if(loginFailures>=5){loginBlockedUntil=Date.now()+60000;loginFailures=0;toast('Too many attempts. Wait one minute.')}else toast(x.message==='bad_login'?'Wrong user ID or password':'JSON file sign-in failed. Check the connection.')}}
 async function mkUser(name,uname,pw,role){const salt=uid()+uid(),rounds=310000,u={id:uid(),uname:uname.trim().toLowerCase(),name:name.trim(),role,scope:'branch',salt,rounds,hash:await hp(pw,salt,rounds)};db.users.push(u);await save();return u}
  async function setupAdmin(e){e.preventDefault();if(hasUsers)return;const f=Object.fromEntries(new FormData(e.target));if(f.pw.length<8){toast('Use a password with at least 8 characters');return}try{const r=await api('setup',{name:f.name,uname:f.uname,pw:f.pw,branchName:f.branch,data:db});db=r.data;serverRev=r.rev;sid=r.userId;hasUsers=true;branchId=r.branchId;branchName=r.branchName;branches=r.branches||[];view='home';syncLabel('Saved to JSON file');render()}catch(x){toast(x.message==='setup_exists'?'An admin account already exists. Reload and sign in.':'Could not create the account. Check the Vercel/JSON file setup.')}}
- async function logout(){try{await api('logout')}catch(e){}sid='';render()}
+ async function createAccount(e){e.preventDefault();const f=Object.fromEntries(new FormData(e.target));if(f.pw.length<8){toast('Use a password with at least 8 characters');return}try{const r=await api('signup',{name:f.name,uname:f.uname,pw:f.pw});db=r.data;serverRev=r.rev;sid=r.userId;hasUsers=true;branchId=r.branchId;branchName=r.branchName;branches=r.branches||[];view='home';syncLabel('Saved to JSON file');render()}catch(x){toast(x.message==='username_exists'?'User ID already exists':x.message==='setup_required'?'The administrator must set up the ERP first':'Could not create the account. Check the Vercel/JSON file setup.')}}
+ async function logout(){try{await api('logout')}catch(e){}sid='';authMode='login';render()}
 let lastActive=Date.now();['click','keydown','mousemove','touchstart'].forEach(ev=>document.addEventListener(ev,()=>{if(cu())lastActive=Date.now()},{passive:true}));
 setInterval(()=>{if(cu()&&Date.now()-lastActive>10*60*1000){logout();toast('Signed out after 10 minutes of inactivity')}},15000);
 function users(){return `<h1>Users</h1><p class="sub">Everyone who can sign in for ${esc(branchName||'this branch')}. Each branch has separate records.</p>
@@ -681,6 +687,7 @@ function reportsView(){
  <div class="panel"><h2>We owe suppliers</h2>${tbl(['Supplier','Payable'],pay.map(([k,v])=>`<tr><td>${esc(k)}</td><td>${rs(v)}</td></tr>`),'You owe nothing to suppliers.')}</div>`}
 
 Object.assign(D,{'Saving to JSON file…':'JSON file میں محفوظ ہو رہا ہے…','Saved to JSON file':'JSON file میں محفوظ','Could not save to JSON file':'JSON file میں محفوظ نہیں ہو سکا','Sign in to access JSON file data':'JSON file ڈیٹا کے لیے سائن اِن کریں'});
+Object.assign(D,{'Create your account':'اپنا اکاؤنٹ بنائیں',"Your account will access the default branch's ERP data.":'آپ کا اکاؤنٹ پہلے برانچ کے ERP ڈیٹا تک رسائی دے گا۔','Create a personal account':'ذاتی اکاؤنٹ بنائیں','Already have an account? Sign in':'اکاؤنٹ موجود ہے؟ سائن اِن کریں'});
 /* ---------- Print (58/80mm thermal, A4) · PDF · WhatsApp · Email ---------- */
 Object.assign(D,{'Print / PDF / Share':'پرنٹ / پی ڈی ایف / شیئر','Save PDF':'پی ڈی ایف محفوظ کریں','WhatsApp':'واٹس ایپ','Email':'ای میل','Close':'بند کریں','Shop details':'دکان کی تفصیل','Shop name':'دکان کا نام','Address':'پتہ','Footer message':'آخر میں پیغام','PDF library not loaded (internet needed once)':'پی ڈی ایف لائبریری لوڈ نہیں ہوئی (ایک بار انٹرنیٹ چاہیے)','PDF saved. Attach it in the chat':'پی ڈی ایف محفوظ ہو گئی، چیٹ میں اٹیچ کریں'});
 const lsO=()=>({});
