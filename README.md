@@ -1,37 +1,30 @@
-Warning: fs was declared with const; use let for reassignable variables.
 # ERP — Elyus Technologies
 
-The existing single-file boutique ERP interface now uses a Vercel Node.js Function and a MySQL-compatible database. ERP records are stored in MySQL; the browser only keeps display preferences and the HTTP-only sign-in cookie.
+A boutique ERP application with server-side JSON persistence. The web interface uses a Vercel Node.js Function, and ERP data is stored in a private `erp/data.json` file in Vercel Blob. No MySQL database is used.
 
-## Files
+## Project files
 
 - `index.html` — ERP interface.
-- `api/erp.js` — Vercel Function for setup, sign-in, branches, and database writes.
-- `schema.sql` — tables for the app and its MySQL JSON snapshots.
+- `api/erp.js` — authentication, branch management, and JSON read/write API.
+- `package.json` — Node.js dependencies.
+- `.env.example` — local environment variable template.
 
-Each branch's current ERP state is stored as one JSON document in the MySQL `erp_branches` table, with a revision number for conflict detection. This keeps the existing app data model intact while moving persistence to MySQL.
+## Deploy to Vercel
 
-## Before deploying
+1. Create a **private** Blob store in the Vercel dashboard and connect it to this project. Vercel's Blob SDK uses the project's short-lived OIDC credentials when the store is connected.
+2. Add `AUTH_SECRET` to the Vercel project's environment variables. Use a random secret that is at least 32 characters long.
+3. Import this repository into Vercel and deploy it.
+4. Open the deployed app and create the first administrator account.
 
-The HTML contains a copyright notice for Elyus Technologies. Publish this project only if you have the right to share the source and brand.
+The app writes its data to the private Blob object `erp/data.json`. That file contains branch records and password hashes, so it must stay in a **private** Blob store. The API uses conditional writes to reject updates if another request changed the JSON file first.
 
-## Vercel and MySQL setup
+For local development, create a Vercel Blob read/write token and set `BLOB_READ_WRITE_TOKEN` in your local environment. Never commit real tokens or `AUTH_SECRET` values to GitHub.
 
-1. Create a MySQL database, or connect a MySQL-compatible provider such as TiDB Cloud through Vercel Marketplace. Vercel runs the site and API; the database is a separate managed service.
-2. Import `schema.sql` into that database.
-3. Import this folder into a Vercel project. The function is `api/erp.js`; the `mysql2` dependency is declared in `package.json`.
-4. Add these environment variables in Vercel Project Settings → Environment Variables:
-   - `DB_HOST`
-   - `DB_PORT` (usually `3306`)
-   - `DB_USER`
-   - `DB_PASSWORD`
-   - `DB_NAME`
-   - `DB_SSL` (`true` for hosted databases)
-   - `AUTH_SECRET` (a random secret with at least 32 characters)
-5. Redeploy after adding variables. Open the deployed site and create the first administrator account. Do not put database credentials or `AUTH_SECRET` in GitHub.
+## Data migration
 
-Vercel's official Functions support includes Node.js; PHP is only available through a community runtime. This project uses Node.js for the Vercel API.
+Before switching from the browser-only version, download its Backup & Restore JSON file. After deploying and creating the first administrator account, import the backup in the new app.
 
-## Existing browser data
+## Notes
 
-Before replacing the browser-only version, download its Backup & Restore JSON backup. After deploying and creating the first administrator, import that backup in the new app.
+- Vercel's function filesystem is not a durable storage location. This project uses Vercel Blob to keep the JSON file between deployments and function invocations.
+- The HTML includes Elyus Technologies branding. Publish and use it only if you have the rights to the source and brand.
