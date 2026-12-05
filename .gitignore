@@ -1,0 +1,5 @@
+Warning: fs was declared with const; use let for reassignable variables.
+node_modules/
+.env
+.env.*
+!.env.example
