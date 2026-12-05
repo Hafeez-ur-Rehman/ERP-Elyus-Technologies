@@ -203,6 +203,23 @@ async function handle(req, res) {
     return send(res, 200, viewFor(row, user.id, next), { 'Set-Cookie': sessionCookie(req, { uid: user.id, branchId: row.branch_id }), ETag: nextEtag });
   }
 
+  if (action === 'signup') {
+    const name = String(body.name || '').trim().slice(0, 120);
+    const uname = String(body.uname || '').trim().toLowerCase().slice(0, 80);
+    const password = String(body.pw || '');
+    if (!name || !uname || password.length < 8) return jsonError(res, 400, 'invalid_signup');
+    if (store.branches.some((row) => row.data.users.some((user) => String(user.uname).toLowerCase() === uname))) return jsonError(res, 409, 'username_exists');
+    const row = store.branches[0];
+    if (!row) return jsonError(res, 409, 'setup_required');
+    const salt = crypto.randomBytes(24).toString('hex');
+    const rounds = 310000;
+    const user = { id: crypto.randomBytes(16).toString('hex'), uname, name, role: 'staff', scope: 'branch', salt, rounds, hash: crypto.pbkdf2Sync(password, salt, rounds, 32, 'sha256').toString('hex') };
+    const updated = { ...row, revision: Number(row.revision) + 1, data: { ...row.data, users: [...row.data.users, user] } };
+    const next = { branches: store.branches.map((item) => item.branch_id === row.branch_id ? updated : item) };
+    const nextEtag = await writeStore(next, etag);
+    return send(res, 200, viewFor(updated, user.id, next), { 'Set-Cookie': sessionCookie(req, { uid: user.id, branchId: row.branch_id }), ETag: nextEtag });
+  }
+
   if (action === 'login') {
     const uname = String(body.uname || '').trim().toLowerCase();
     const password = String(body.pw || '');
