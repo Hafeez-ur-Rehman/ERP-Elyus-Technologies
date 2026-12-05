@@ -1,10 +1,9 @@
-Warning: fs was declared with const; use let for reassignable variables.
 {
   "name": "erp-elyus-technologies",
   "version": "1.0.0",
   "private": true,
   "engines": { "node": ">=20" },
   "dependencies": {
-    "mysql2": "^3.26.1"
+    "@vercel/blob": "^2.3.0"
   }
 }
