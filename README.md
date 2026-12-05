@@ -18,6 +18,10 @@ A boutique ERP application with server-side JSON persistence. The web interface 
 
 The app writes its data to the private Blob object `erp/data.json`. That file contains branch records and password hashes, so it must stay in a **private** Blob store. The API uses conditional writes to reject updates if another request changed the JSON file first.
 
+## User accounts
+
+The first account created during setup is the administrator. After setup, new users can choose **Create a personal account** on the sign-in page and make their own user ID and password. Self-created accounts receive staff access to the default branch's shared ERP data.
+
 For local development, create a Vercel Blob read/write token and set `BLOB_READ_WRITE_TOKEN` in your local environment. Never commit real tokens or `AUTH_SECRET` values to GitHub.
 
 ## Data migration
